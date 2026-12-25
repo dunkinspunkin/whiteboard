@@ -1,5 +1,5 @@
 // Whiteboard offline shell.
-const SW_VERSION = 'v20261225-184500';
+const SW_VERSION = 'v20261225-191500';
 const CACHE_NAME = 'whiteboard-shell-' + SW_VERSION;
 const SHELL_ASSETS = [
   './',
