@@ -1,5 +1,5 @@
 // Whiteboard offline shell.
-const SW_VERSION = 'v20261225-191500';
+const SW_VERSION = 'v20261225-192500';
 const CACHE_NAME = 'whiteboard-shell-' + SW_VERSION;
 const SHELL_ASSETS = [
   './',
@@ -40,12 +40,23 @@ self.addEventListener('fetch', (event) => {
   const isStaticAsset = /\.(webmanifest|png|webp|jpg|jpeg|svg|ico|txt)$/i.test(url.pathname);
   if (!isNav && !isStaticAsset) return;
 
+  // Navigations and the app shell are always network-first so a phone never
+  // keeps an older index.html after a deploy. Cache is only the offline fallback.
   event.respondWith(
     fetch(req, { cache: 'no-cache' })
       .then((res) => {
         if (res && res.ok) {
           const copy = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => {});
+          const shellCopy = isNav ? res.clone() : null;
+          const rootCopy = isNav ? res.clone() : null;
+          caches.open(CACHE_NAME).then((cache) => {
+            const writes = [cache.put(req, copy)];
+            if (isNav) {
+              writes.push(cache.put('./index.html', shellCopy));
+              writes.push(cache.put('./', rootCopy));
+            }
+            return Promise.all(writes);
+          }).catch(() => {});
         }
         return res;
       })
