@@ -1,0 +1,910 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Whiteboard</title>
+<meta name="description" content="A simple whiteboard for drawing and writing.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Whiteboard">
+<meta name="theme-color" content="#ffffff" id="themeColor">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./apple-touch-icon.png">
+<link rel="icon" type="image/png" href="./favicon.png">
+<style>
+  :root {
+    --bg: #ffffff;
+    --pill: rgba(255, 255, 255, 0.92);
+    --pill-text: #1c1c1e;
+    --muted: #6b7280;
+    --panel: rgba(255, 255, 255, 0.94);
+    --panel-border: rgba(0, 0, 0, 0.06);
+    --btn-hover: rgba(0, 0, 0, 0.06);
+    --active-bg: #e3edff;
+    --active-fg: #2563eb;
+    --icon: #2b2f36;
+    --ring: #2f6fed;
+    --handle: #cfd3da;
+    --shadow: 0 6px 24px rgba(17, 24, 39, 0.10), 0 1px 3px rgba(17, 24, 39, 0.06);
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --safe-left: env(safe-area-inset-left, 0px);
+    --safe-right: env(safe-area-inset-right, 0px);
+  }
+  body.chalk {
+    --bg: #1b2a26;
+    --pill: rgba(255, 255, 255, 0.10);
+    --pill-text: #f3f4f6;
+    --muted: #c3c9d1;
+    --panel: rgba(22, 32, 29, 0.94);
+    --panel-border: rgba(255, 255, 255, 0.08);
+    --btn-hover: rgba(255, 255, 255, 0.08);
+    --active-bg: rgba(59, 130, 246, 0.28);
+    --active-fg: #7fb0ff;
+    --icon: #eef1f4;
+    --handle: #5b6b66;
+    --shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; overscroll-behavior: none;
+    position: fixed; inset: 0;
+    background: var(--bg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: var(--pill-text);
+    -webkit-user-select: none; user-select: none;
+    -webkit-touch-callout: none;
+    touch-action: none;
+  }
+  #board {
+    position: fixed; inset: 0; width: 100%; height: 100%;
+    display: block; touch-action: none; cursor: crosshair;
+  }
+  body.eraser-cursor #board { cursor: cell; }
+
+  .topbar {
+    position: fixed; top: calc(var(--safe-top) + 10px);
+    left: calc(var(--safe-left) + 12px); right: calc(var(--safe-right) + 12px);
+    display: flex; align-items: center; justify-content: space-between;
+    pointer-events: none; z-index: 5;
+  }
+  .topbar .left { display: flex; gap: 8px; pointer-events: auto; }
+  .pill {
+    border: 0; background: var(--pill); color: var(--pill-text);
+    font: inherit; font-weight: 700; font-size: 15px;
+    padding: 10px 16px; border-radius: 999px; box-shadow: var(--shadow);
+    pointer-events: auto; cursor: pointer; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  }
+  .pill.muted { color: var(--muted); font-weight: 600; }
+  .pill.icon { width: 42px; height: 42px; padding: 0; display: grid; place-items: center; font-size: 20px; letter-spacing: 1px; }
+  .pill:active { transform: scale(0.97); }
+
+  .menu {
+    position: fixed; top: calc(var(--safe-top) + 60px); right: calc(var(--safe-right) + 12px);
+    width: min(320px, calc(100vw - 24px));
+    background: var(--panel); border: 1px solid var(--panel-border); border-radius: 18px;
+    box-shadow: var(--shadow); padding: 12px; z-index: 20;
+    backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+  }
+  .menu[hidden], .sheet[hidden], .confirm[hidden], .toast[hidden], .backdrop[hidden] { display: none; }
+  .menu h3, .sheet h3 { margin: 4px 8px 8px; font-size: 12px; letter-spacing: 0.08em; color: var(--muted); font-weight: 700; }
+  .menu button.opt {
+    display: flex; width: 100%; align-items: center; justify-content: space-between;
+    border: 0; background: transparent; color: var(--pill-text); font: inherit; font-size: 17px;
+    padding: 12px 12px; border-radius: 12px; cursor: pointer; text-align: left;
+  }
+  .menu button.opt.sel { background: var(--active-bg); color: var(--active-fg); font-weight: 700; }
+  .menu button.opt .check { opacity: 0; font-weight: 700; }
+  .menu button.opt.sel .check { opacity: 1; }
+  .menu hr { border: 0; border-top: 1px solid var(--panel-border); margin: 8px 4px; }
+  .menu .row-actions { display: flex; gap: 8px; }
+  .menu .row-actions button {
+    flex: 1; border: 0; background: var(--btn-hover); color: var(--pill-text); font: inherit; font-weight: 600;
+    padding: 10px; border-radius: 12px; cursor: pointer;
+  }
+
+  .toolbar-wrap {
+    position: fixed; left: 0; right: 0; bottom: calc(var(--safe-bottom) + 10px);
+    display: flex; justify-content: center; pointer-events: none; z-index: 6;
+    padding: 0 calc(var(--safe-right) + 10px) 0 calc(var(--safe-left) + 10px);
+  }
+  .toolbar {
+    pointer-events: auto; background: var(--panel); border: 1px solid var(--panel-border);
+    border-radius: 26px; box-shadow: var(--shadow); padding: 6px 12px 10px;
+    display: flex; flex-direction: column; align-items: center; gap: 6px;
+    max-width: 100%; backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+    transition: padding 0.18s ease;
+  }
+  .handle {
+    width: 64px; height: 18px; border: 0; background: transparent; padding: 0; cursor: pointer;
+    display: grid; place-items: center;
+  }
+  .handle span { display: block; width: 44px; height: 6px; border-radius: 999px; background: var(--handle); }
+  .toolbar .rows { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .toolbar.collapsed .rows { display: none; }
+  .toolbar.collapsed { padding-bottom: 4px; }
+  .colors, .tools { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: nowrap; }
+  .swatch {
+    width: 34px; height: 34px; border-radius: 50%; border: 0; padding: 0; cursor: pointer;
+    position: relative; flex: 0 0 auto; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08);
+  }
+  .swatch.sel::after {
+    content: ""; position: absolute; inset: -4px; border-radius: 50%;
+    border: 2.5px solid var(--ring);
+  }
+  .swatch.custom { background: conic-gradient(#ef4444, #f59e0b, #facc15, #22c55e, #3b82f6, #8b5cf6, #ec4899, #ef4444); }
+  .swatch.custom.picked::before {
+    content: ""; position: absolute; inset: 7px; border-radius: 50%; background: var(--picked, #fff);
+    box-shadow: 0 0 0 2px #fff;
+  }
+  #colorInput { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+  .tool {
+    width: 40px; height: 40px; border-radius: 12px; border: 0; background: transparent; color: var(--icon);
+    display: grid; place-items: center; cursor: pointer; padding: 0; flex: 0 0 auto;
+  }
+  .tool:active { background: var(--btn-hover); }
+  .tool.sel { background: var(--active-bg); color: var(--active-fg); }
+  .tool:disabled { opacity: 0.35; cursor: default; }
+  .tool svg { width: 22px; height: 22px; display: block; }
+  .size-dot { border-radius: 50%; background: currentColor; display: block; }
+  .divider { width: 1px; height: 24px; background: var(--panel-border); margin: 0 2px; }
+
+  .confirm {
+    pointer-events: auto; position: absolute; bottom: calc(100% + 10px); left: 50%; transform: translateX(-50%);
+    background: var(--panel); border: 1px solid var(--panel-border); border-radius: 18px; box-shadow: var(--shadow);
+    padding: 12px 14px; display: flex; align-items: center; gap: 12px; white-space: nowrap;
+  }
+  .confirm p { margin: 0; font-weight: 700; font-size: 16px; max-width: 90px; white-space: normal; line-height: 1.25; }
+  .confirm button { border: 0; font: inherit; font-weight: 700; font-size: 16px; padding: 10px 16px; border-radius: 12px; cursor: pointer; }
+  .confirm .cancel { background: var(--btn-hover); color: var(--pill-text); }
+  .confirm .danger { background: #e5484d; color: #fff; }
+
+  .backdrop { position: fixed; inset: 0; background: rgba(17, 24, 39, 0.28); z-index: 15; }
+  .sheet {
+    position: fixed; left: 50%; transform: translateX(-50%);
+    bottom: calc(var(--safe-bottom) + 12px); width: min(440px, calc(100vw - 24px));
+    background: var(--panel); color: var(--pill-text); border-radius: 24px; box-shadow: var(--shadow);
+    padding: 16px; z-index: 16; max-height: 70vh; display: flex; flex-direction: column;
+  }
+  .sheet .head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  .sheet .head h2 { margin: 0; font-size: 20px; }
+  .sheet .head button { border: 0; background: transparent; color: var(--pill-text); font: inherit; font-weight: 700; font-size: 17px; cursor: pointer; padding: 6px 4px; }
+  .sheet ul { list-style: none; margin: 0; padding: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
+  .sheet li { display: flex; gap: 10px; align-items: center; margin: 8px 0; }
+  .sheet li .pick {
+    flex: 1; text-align: left; border: 2px solid var(--panel-border); background: var(--btn-hover); color: var(--pill-text);
+    font: inherit; font-size: 17px; padding: 12px 14px; border-radius: 12px; cursor: pointer;
+  }
+  .sheet li.current .pick { border-color: var(--pill-text); }
+  .sheet li .del { border: 0; background: var(--btn-hover); color: var(--pill-text); font: inherit; font-weight: 700; font-size: 16px; padding: 12px 16px; border-radius: 12px; cursor: pointer; }
+  .sheet li .del.confirm-del { background: #e5484d; color: #fff; }
+  .sheet .new { margin-top: 8px; border: 0; background: var(--active-bg); color: var(--active-fg); font: inherit; font-weight: 700; font-size: 16px; padding: 12px; border-radius: 12px; cursor: pointer; }
+
+  .toast {
+    position: fixed; top: calc(var(--safe-top) + 64px); left: 50%; transform: translateX(-50%);
+    background: #1f2328; color: #fff; font-weight: 700; font-size: 15px; padding: 10px 16px; border-radius: 999px;
+    z-index: 30; box-shadow: var(--shadow); pointer-events: none; white-space: nowrap;
+  }
+
+  .save-fallback {
+    position: fixed; inset: 0; z-index: 40; background: rgba(17, 24, 39, 0.6);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 20px;
+  }
+  .save-fallback[hidden] { display: none; }
+  .save-fallback img { max-width: 100%; max-height: 70%; border-radius: 12px; background: #fff; -webkit-touch-callout: default; }
+  .save-fallback p { color: #fff; margin: 0; font-weight: 600; }
+  .save-fallback button { border: 0; font: inherit; font-weight: 700; padding: 10px 20px; border-radius: 12px; }
+
+  @media (max-width: 480px) {
+    .toolbar { padding: 6px 8px 10px; }
+    .tools { gap: 2px; }
+    .tool { width: 36px; height: 38px; }
+    .colors { gap: 7px; }
+  }
+  @media (max-width: 380px) {
+    .toolbar { padding: 6px 6px 8px; }
+    .swatch { width: 30px; height: 30px; }
+    .colors { gap: 6px; }
+    .tool { width: 32px; height: 38px; }
+    .tools { gap: 1px; }
+  }
+  @media (max-height: 480px) {
+    .toolbar { padding: 4px 10px 6px; gap: 2px; }
+    .toolbar .rows { flex-direction: row; gap: 12px; }
+    .swatch { width: 28px; height: 28px; }
+    .tool { width: 36px; height: 34px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="board" aria-label="Drawing area"></canvas>
+
+<div class="topbar">
+  <div class="left">
+    <button class="pill" id="boardBtn" type="button">Board 1</button>
+    <button class="pill muted" id="newBoardBtn" type="button">+ New Board</button>
+  </div>
+  <button class="pill icon" id="menuBtn" type="button" aria-label="Board options" aria-haspopup="true">&#8226;&#8226;&#8226;</button>
+</div>
+
+<div class="menu" id="menu" hidden role="menu">
+  <h3>SURFACE</h3>
+  <button class="opt" type="button" data-surface="white" role="menuitemradio"><span>Whiteboard</span><span class="check">&#10003;</span></button>
+  <button class="opt" type="button" data-surface="chalk" role="menuitemradio"><span>Chalkboard</span><span class="check">&#10003;</span></button>
+  <button class="opt" type="button" data-surface="dots" role="menuitemradio"><span>Dot grid</span><span class="check">&#10003;</span></button>
+  <hr>
+  <div class="row-actions">
+    <button type="button" id="menuSave">Save image</button>
+    <button type="button" id="menuBoards">Boards</button>
+  </div>
+</div>
+
+<div class="toolbar-wrap">
+  <div style="position: relative; display: flex; justify-content: center; max-width: 100%;">
+    <div class="confirm" id="confirm" hidden role="dialog" aria-label="Clear this board?">
+      <p>Clear this board?</p>
+      <button class="cancel" id="clearCancel" type="button">Cancel</button>
+      <button class="danger" id="clearOk" type="button">Clear</button>
+    </div>
+    <div class="toolbar" id="toolbar">
+      <button class="handle" id="handle" type="button" aria-label="Hide or show tools"><span></span></button>
+      <div class="rows">
+        <div class="colors" id="colors" role="radiogroup" aria-label="Marker color"></div>
+        <div class="tools">
+          <button class="tool size" type="button" data-size="0" aria-label="Fine tip"><span class="size-dot" style="width:5px;height:5px"></span></button>
+          <button class="tool size" type="button" data-size="1" aria-label="Medium tip"><span class="size-dot" style="width:9px;height:9px"></span></button>
+          <button class="tool size" type="button" data-size="2" aria-label="Thick tip"><span class="size-dot" style="width:14px;height:14px"></span></button>
+          <button class="tool size" type="button" data-size="3" aria-label="Broad tip"><span class="size-dot" style="width:19px;height:19px"></span></button>
+          <button class="tool" type="button" id="eraserBtn" aria-label="Eraser" aria-pressed="false">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 21h10"/><path d="M5.5 13.5 13 6a2 2 0 0 1 2.8 0l3.2 3.2a2 2 0 0 1 0 2.8L13 18H9z"/><path d="m9.5 9.5 5 5"/></svg>
+          </button>
+          <button class="tool" type="button" id="undoBtn" aria-label="Undo">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>
+          </button>
+          <button class="tool" type="button" id="redoBtn" aria-label="Redo">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg>
+          </button>
+          <button class="tool" type="button" id="clearBtn" aria-label="Clear board">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6"/><path d="M10 11v6M14 11v6"/></svg>
+          </button>
+          <button class="tool" type="button" id="saveBtn" aria-label="Save as image">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="backdrop" id="backdrop" hidden></div>
+<div class="sheet" id="sheet" hidden role="dialog" aria-label="Boards">
+  <div class="head"><h2>Boards</h2><button type="button" id="sheetDone">Done</button></div>
+  <ul id="boardList"></ul>
+  <button class="new" type="button" id="sheetNew">+ New Board</button>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+<div class="save-fallback" id="saveFallback" hidden>
+  <img id="saveImg" alt="Your board">
+  <p>Touch and hold the image to save it.</p>
+  <button type="button" id="saveClose">Done</button>
+</div>
+<input type="color" id="colorInput" value="#ec4899" aria-label="Custom color">
+
+<script>
+(function () {
+  'use strict';
+
+  var STORE_KEY = 'whiteboard.v1';
+  var COLORS = [
+    { name: 'Black', value: '#1c1c1e' },
+    { name: 'Red', value: '#e5484d' },
+    { name: 'Blue', value: '#2f6fed' },
+    { name: 'Green', value: '#2fa84f' },
+    { name: 'Orange', value: '#f08c2e' },
+    { name: 'Purple', value: '#8b5cf6' },
+    { name: 'Yellow', value: '#f5c518' }
+  ];
+  var SIZES = [2.5, 5, 9, 16];
+  var ERASER_SCALE = 4;
+
+  var canvas = document.getElementById('board');
+  var ctx = canvas.getContext('2d');
+  var ink = document.createElement('canvas');
+  var ictx = ink.getContext('2d');
+
+  var cssW = 0, cssH = 0, dpr = 1;
+
+  function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+
+  function newBoard(name) {
+    return { id: uid(), name: name, surface: 'white', strokes: [], undo: [], redo: [] };
+  }
+
+  var state = {
+    boards: [newBoard('Board 1')],
+    currentId: null,
+    color: COLORS[0].value,
+    custom: null,
+    size: 1,
+    tool: 'pen',
+    collapsed: false
+  };
+  state.currentId = state.boards[0].id;
+
+  function current() {
+    for (var i = 0; i < state.boards.length; i++) if (state.boards[i].id === state.currentId) return state.boards[i];
+    return state.boards[0];
+  }
+
+  // ---------- persistence ----------
+  function load() {
+    try {
+      var raw = localStorage.getItem(STORE_KEY);
+      if (!raw) return;
+      var data = JSON.parse(raw);
+      if (!data || !Array.isArray(data.boards) || !data.boards.length) return;
+      data.boards.forEach(function (b) {
+        b.strokes = Array.isArray(b.strokes) ? b.strokes : [];
+        b.undo = Array.isArray(b.undo) ? b.undo : b.strokes.map(function (_, i) { return { t: 'add', i: i }; });
+        b.redo = Array.isArray(b.redo) ? b.redo : [];
+        if (!b.surface) b.surface = 'white';
+      });
+      state.boards = data.boards;
+      state.currentId = data.currentId || data.boards[0].id;
+      if (typeof data.color === 'string') state.color = data.color;
+      if (typeof data.custom === 'string') state.custom = data.custom;
+      if (typeof data.size === 'number' && data.size >= 0 && data.size < SIZES.length) state.size = data.size;
+      state.collapsed = !!data.collapsed;
+      current();
+      if (current().id !== state.currentId) state.currentId = state.boards[0].id;
+    } catch (e) { /* ignore unreadable saved data */ }
+  }
+
+  var saveTimer = null;
+  function saveNow() {
+    if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify({
+        boards: state.boards,
+        currentId: state.currentId,
+        color: state.color,
+        custom: state.custom,
+        size: state.size,
+        collapsed: state.collapsed
+      }));
+    } catch (e) {
+      toast('Could not save. Storage is full.');
+    }
+  }
+  function saveSoon() {
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveNow, 250);
+  }
+
+  // ---------- rendering ----------
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 3);
+    cssW = window.innerWidth;
+    cssH = window.innerHeight;
+    var vv = window.visualViewport;
+    if (vv && vv.scale === 1) { cssW = Math.round(vv.width); cssH = Math.round(vv.height); }
+    [canvas, ink].forEach(function (c) {
+      c.width = Math.max(1, Math.round(cssW * dpr));
+      c.height = Math.max(1, Math.round(cssH * dpr));
+    });
+    canvas.style.width = cssW + 'px';
+    canvas.style.height = cssH + 'px';
+    redrawAll();
+  }
+
+  function surfaceColor(surface) {
+    if (surface === 'chalk') return '#1b2a26';
+    return '#ffffff';
+  }
+
+  function drawBackground(target, surface) {
+    target.save();
+    target.setTransform(dpr, 0, 0, dpr, 0, 0);
+    target.globalCompositeOperation = 'source-over';
+    target.fillStyle = surfaceColor(surface);
+    target.fillRect(0, 0, cssW, cssH);
+    if (surface === 'dots') {
+      var gap = 24;
+      target.fillStyle = '#c9ced6';
+      for (var y = gap / 2; y < cssH; y += gap) {
+        for (var x = gap / 2; x < cssW; x += gap) {
+          target.beginPath();
+          target.arc(x, y, 1.3, 0, Math.PI * 2);
+          target.fill();
+        }
+      }
+    }
+    target.restore();
+  }
+
+  function strokeColor(s, surface) {
+    if (surface === 'chalk' && s.color.toLowerCase() === '#1c1c1e') return '#f5f5f4';
+    return s.color;
+  }
+
+  // Points are stored normalized to the canvas size at draw time: [x / w, y / h, w, h].
+  function px(p) { return [p[0] * cssW, p[1] * cssH]; }
+
+  // Keep stroke thickness proportional when the screen size changes (rotation).
+  function sizeScale(s) {
+    var p = s.points[0];
+    if (!p || !p[2] || !p[3]) return 1;
+    return Math.sqrt((cssW / p[2]) * (cssH / p[3]));
+  }
+
+  function drawStroke(target, s, surface) {
+    var pts = s.points;
+    if (!pts.length) return;
+    target.save();
+    target.setTransform(dpr, 0, 0, dpr, 0, 0);
+    target.lineCap = 'round';
+    target.lineJoin = 'round';
+    if (s.tool === 'eraser') {
+      target.globalCompositeOperation = 'destination-out';
+      target.strokeStyle = '#000';
+      target.fillStyle = '#000';
+    } else {
+      target.globalCompositeOperation = 'source-over';
+      target.strokeStyle = strokeColor(s, surface);
+      target.fillStyle = target.strokeStyle;
+    }
+    target.lineWidth = s.size * sizeScale(s);
+    var p0 = px(pts[0]);
+    if (pts.length === 1) {
+      target.beginPath();
+      target.arc(p0[0], p0[1], (s.size * sizeScale(s)) / 2, 0, Math.PI * 2);
+      target.fill();
+      target.restore();
+      return;
+    }
+    target.beginPath();
+    target.moveTo(p0[0], p0[1]);
+    for (var i = 1; i < pts.length - 1; i++) {
+      var p = px(pts[i]);
+      var n = px(pts[i + 1]);
+      target.quadraticCurveTo(p[0], p[1], (p[0] + n[0]) / 2, (p[1] + n[1]) / 2);
+    }
+    var last = px(pts[pts.length - 1]);
+    target.lineTo(last[0], last[1]);
+    target.stroke();
+    target.restore();
+  }
+
+  var liveStroke = null;
+
+  function redrawInk() {
+    var b = current();
+    ictx.save();
+    ictx.setTransform(1, 0, 0, 1, 0, 0);
+    ictx.clearRect(0, 0, ink.width, ink.height);
+    ictx.restore();
+    for (var i = 0; i < b.strokes.length; i++) drawStroke(ictx, b.strokes[i], b.surface);
+    if (liveStroke) drawStroke(ictx, liveStroke, b.surface);
+  }
+
+  function composite() {
+    var b = current();
+    drawBackground(ctx, b.surface);
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(ink, 0, 0);
+    ctx.restore();
+  }
+
+  function redrawAll() { redrawInk(); composite(); }
+
+  // ---------- drawing input ----------
+  var activePointer = null;
+  var activePen = false;
+
+  function pos(e) {
+    var r = canvas.getBoundingClientRect();
+    return [e.clientX - r.left, e.clientY - r.top];
+  }
+
+  function norm(pt) {
+    return [Math.round((pt[0] / cssW) * 10000) / 10000, Math.round((pt[1] / cssH) * 10000) / 10000, cssW, cssH];
+  }
+
+  canvas.addEventListener('pointerdown', function (e) {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (activePointer !== null) {
+      // A pen takes priority over touch (palm rejection).
+      if (e.pointerType === 'pen' && !activePen) { finishStroke(false); }
+      else return;
+    }
+    closeMenu();
+    hideConfirm();
+    e.preventDefault();
+    activePointer = e.pointerId;
+    activePen = e.pointerType === 'pen';
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+    var size = SIZES[state.size];
+    liveStroke = {
+      tool: state.tool,
+      color: state.color,
+      size: state.tool === 'eraser' ? Math.max(size * ERASER_SCALE, 18) : size,
+      points: [norm(pos(e))]
+    };
+    redrawAll();
+  });
+
+  canvas.addEventListener('pointermove', function (e) {
+    if (e.pointerId !== activePointer || !liveStroke) return;
+    e.preventDefault();
+    var events = (e.getCoalescedEvents && e.getCoalescedEvents()) || [e];
+    var added = false;
+    for (var i = 0; i < events.length; i++) {
+      var pt = pos(events[i]);
+      var pts = liveStroke.points;
+      var last = px(pts[pts.length - 1]);
+      if (Math.hypot(pt[0] - last[0], pt[1] - last[1]) < 0.8) continue;
+      pts.push(norm(pt));
+      added = true;
+    }
+    if (added) redrawAll();
+  });
+
+  function finishStroke(commit) {
+    if (!liveStroke) { activePointer = null; return; }
+    if (commit !== false) {
+      var b = current();
+      b.strokes.push(liveStroke);
+      b.undo.push({ t: 'add' });
+      b.redo = [];
+      saveSoon();
+    }
+    liveStroke = null;
+    activePointer = null;
+    activePen = false;
+    redrawAll();
+    updateButtons();
+  }
+
+  canvas.addEventListener('pointerup', function (e) { if (e.pointerId === activePointer) finishStroke(true); });
+  canvas.addEventListener('pointercancel', function (e) { if (e.pointerId === activePointer) finishStroke(true); });
+  canvas.addEventListener('lostpointercapture', function (e) { if (e.pointerId === activePointer) finishStroke(true); });
+
+  // Stop iOS Safari from scrolling, bouncing or zooming the page.
+  ['touchstart', 'touchmove', 'gesturestart', 'gesturechange'].forEach(function (type) {
+    document.addEventListener(type, function (e) {
+      var t = e.target;
+      if (t && t.closest && t.closest('#boardList')) return;
+      if (e.cancelable) e.preventDefault();
+    }, { passive: false });
+  });
+  document.addEventListener('dblclick', function (e) { e.preventDefault(); }, { passive: false });
+
+  // ---------- history ----------
+  function undo() {
+    var b = current();
+    var op = b.undo.pop();
+    if (!op) return;
+    if (op.t === 'add') {
+      op.stroke = b.strokes.pop();
+    } else if (op.t === 'clear') {
+      b.strokes = op.strokes;
+    }
+    b.redo.push(op);
+    redrawAll(); updateButtons(); saveSoon();
+  }
+
+  function redo() {
+    var b = current();
+    var op = b.redo.pop();
+    if (!op) return;
+    if (op.t === 'add') {
+      b.strokes.push(op.stroke);
+      delete op.stroke;
+    } else if (op.t === 'clear') {
+      op.strokes = b.strokes;
+      b.strokes = [];
+    }
+    b.undo.push(op);
+    redrawAll(); updateButtons(); saveSoon();
+  }
+
+  function clearBoard() {
+    var b = current();
+    if (!b.strokes.length) return;
+    b.undo.push({ t: 'clear', strokes: b.strokes });
+    b.strokes = [];
+    b.redo = [];
+    redrawAll(); updateButtons(); saveSoon();
+  }
+
+  // ---------- UI ----------
+  var $ = function (id) { return document.getElementById(id); };
+  var colorsEl = $('colors');
+
+  COLORS.forEach(function (c) {
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'swatch';
+    btn.style.background = c.value;
+    btn.dataset.color = c.value;
+    btn.setAttribute('aria-label', c.name);
+    btn.setAttribute('role', 'radio');
+    colorsEl.appendChild(btn);
+  });
+  var customBtn = document.createElement('button');
+  customBtn.type = 'button';
+  customBtn.className = 'swatch custom';
+  customBtn.id = 'customBtn';
+  customBtn.setAttribute('aria-label', 'Custom color');
+  colorsEl.appendChild(customBtn);
+
+  function updateButtons() {
+    var b = current();
+    $('boardBtn').textContent = b.name;
+    Array.prototype.forEach.call(colorsEl.querySelectorAll('.swatch[data-color]'), function (el) {
+      var on = state.tool === 'pen' && el.dataset.color.toLowerCase() === state.color.toLowerCase();
+      el.classList.toggle('sel', on);
+      el.setAttribute('aria-checked', on ? 'true' : 'false');
+    });
+    var customOn = state.tool === 'pen' && !COLORS.some(function (c) { return c.value.toLowerCase() === state.color.toLowerCase(); });
+    customBtn.classList.toggle('sel', customOn);
+    customBtn.classList.toggle('picked', !!state.custom);
+    if (state.custom) customBtn.style.setProperty('--picked', state.custom);
+    Array.prototype.forEach.call(document.querySelectorAll('.tool.size'), function (el) {
+      el.classList.toggle('sel', Number(el.dataset.size) === state.size);
+    });
+    $('eraserBtn').classList.toggle('sel', state.tool === 'eraser');
+    $('eraserBtn').setAttribute('aria-pressed', state.tool === 'eraser' ? 'true' : 'false');
+    document.body.classList.toggle('eraser-cursor', state.tool === 'eraser');
+    $('undoBtn').disabled = !b.undo.length;
+    $('redoBtn').disabled = !b.redo.length;
+    $('toolbar').classList.toggle('collapsed', state.collapsed);
+    Array.prototype.forEach.call(document.querySelectorAll('.menu .opt'), function (el) {
+      el.classList.toggle('sel', el.dataset.surface === b.surface);
+    });
+    document.body.classList.toggle('chalk', b.surface === 'chalk');
+    $('themeColor').setAttribute('content', b.surface === 'chalk' ? '#1b2a26' : '#ffffff');
+  }
+
+  colorsEl.addEventListener('click', function (e) {
+    var btn = e.target.closest('.swatch');
+    if (!btn) return;
+    if (btn === customBtn) { $('colorInput').click(); return; }
+    state.color = btn.dataset.color;
+    state.tool = 'pen';
+    updateButtons(); saveSoon();
+  });
+  $('colorInput').addEventListener('input', function (e) {
+    state.custom = e.target.value;
+    state.color = e.target.value;
+    state.tool = 'pen';
+    updateButtons(); saveSoon();
+  });
+
+  Array.prototype.forEach.call(document.querySelectorAll('.tool.size'), function (el) {
+    el.addEventListener('click', function () {
+      state.size = Number(el.dataset.size);
+      updateButtons(); saveSoon();
+    });
+  });
+
+  $('eraserBtn').addEventListener('click', function () {
+    state.tool = state.tool === 'eraser' ? 'pen' : 'eraser';
+    updateButtons();
+  });
+  $('undoBtn').addEventListener('click', undo);
+  $('redoBtn').addEventListener('click', redo);
+
+  function hideConfirm() { $('confirm').hidden = true; }
+  $('clearBtn').addEventListener('click', function () {
+    if (!current().strokes.length) { toast('This board is already empty'); return; }
+    $('confirm').hidden = !$('confirm').hidden;
+  });
+  $('clearCancel').addEventListener('click', hideConfirm);
+  $('clearOk').addEventListener('click', function () { hideConfirm(); clearBoard(); });
+
+  $('handle').addEventListener('click', function () {
+    state.collapsed = !state.collapsed;
+    hideConfirm();
+    updateButtons(); saveSoon();
+  });
+
+  // menu
+  function closeMenu() { $('menu').hidden = true; }
+  $('menuBtn').addEventListener('click', function (e) {
+    e.stopPropagation();
+    $('menu').hidden = !$('menu').hidden;
+    hideConfirm();
+  });
+  document.addEventListener('pointerdown', function (e) {
+    if ($('menu').hidden) return;
+    if (e.target.closest && (e.target.closest('#menu') || e.target.closest('#menuBtn'))) return;
+    closeMenu();
+  }, true);
+  Array.prototype.forEach.call(document.querySelectorAll('.menu .opt'), function (el) {
+    el.addEventListener('click', function () {
+      current().surface = el.dataset.surface;
+      closeMenu();
+      redrawAll(); updateButtons(); saveSoon();
+    });
+  });
+  $('menuSave').addEventListener('click', function () { closeMenu(); saveImage(); });
+  $('menuBoards').addEventListener('click', function () { closeMenu(); openSheet(); });
+
+  // boards
+  function nextBoardName() {
+    var max = 0;
+    state.boards.forEach(function (b) {
+      var m = /^Board (\d+)$/.exec(b.name);
+      if (m) max = Math.max(max, Number(m[1]));
+    });
+    return 'Board ' + (max + 1);
+  }
+  function addBoard() {
+    finishStroke(true);
+    var b = newBoard(nextBoardName());
+    b.surface = current().surface;
+    state.boards.push(b);
+    state.currentId = b.id;
+    redrawAll(); updateButtons(); saveSoon();
+    toast(b.name + ' ready');
+  }
+  $('newBoardBtn').addEventListener('click', addBoard);
+  $('sheetNew').addEventListener('click', function () { addBoard(); renderSheet(); });
+
+  var pendingDelete = null;
+  function openSheet() {
+    pendingDelete = null;
+    renderSheet();
+    $('sheet').hidden = false;
+    $('backdrop').hidden = false;
+  }
+  function closeSheet() {
+    $('sheet').hidden = true;
+    $('backdrop').hidden = true;
+  }
+  function renderSheet() {
+    var ul = $('boardList');
+    ul.innerHTML = '';
+    state.boards.forEach(function (b) {
+      var li = document.createElement('li');
+      if (b.id === state.currentId) li.className = 'current';
+      var pick = document.createElement('button');
+      pick.type = 'button';
+      pick.className = 'pick';
+      pick.textContent = b.name;
+      pick.addEventListener('click', function () {
+        state.currentId = b.id;
+        redrawAll(); updateButtons(); saveSoon();
+        closeSheet();
+      });
+      var del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'del' + (pendingDelete === b.id ? ' confirm-del' : '');
+      del.textContent = pendingDelete === b.id ? 'Sure?' : 'Delete';
+      del.addEventListener('click', function () {
+        if (pendingDelete !== b.id) { pendingDelete = b.id; renderSheet(); return; }
+        pendingDelete = null;
+        var idx = state.boards.indexOf(b);
+        state.boards.splice(idx, 1);
+        if (!state.boards.length) state.boards.push(newBoard('Board 1'));
+        if (state.currentId === b.id) state.currentId = state.boards[Math.max(0, idx - 1)].id;
+        redrawAll(); updateButtons(); saveSoon();
+        renderSheet();
+      });
+      li.appendChild(pick);
+      li.appendChild(del);
+      ul.appendChild(li);
+    });
+  }
+  $('boardBtn').addEventListener('click', openSheet);
+  $('sheetDone').addEventListener('click', closeSheet);
+  $('backdrop').addEventListener('click', closeSheet);
+
+  // toast
+  var toastTimer = null;
+  function toast(msg) {
+    var t = $('toast');
+    t.textContent = msg;
+    t.hidden = false;
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.hidden = true; }, 1600);
+  }
+
+  // save image
+  function exportBlob(cb) {
+    var b = current();
+    var out = document.createElement('canvas');
+    out.width = ink.width; out.height = ink.height;
+    var octx = out.getContext('2d');
+    drawBackground(octx, b.surface);
+    // redraw strokes without the live stroke
+    var tmp = document.createElement('canvas');
+    tmp.width = ink.width; tmp.height = ink.height;
+    var tctx = tmp.getContext('2d');
+    b.strokes.forEach(function (s) { drawStroke(tctx, s, b.surface); });
+    octx.drawImage(tmp, 0, 0);
+    out.toBlob(function (blob) { cb(blob); }, 'image/png');
+  }
+
+  function fileName() {
+    var d = new Date();
+    var pad = function (n) { return (n < 10 ? '0' : '') + n; };
+    return 'whiteboard-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '-' + pad(d.getHours()) + pad(d.getMinutes()) + '.png';
+  }
+
+  function saveImage() {
+    exportBlob(function (blob) {
+      if (!blob) { toast('Could not save image'); return; }
+      var name = fileName();
+      var file = null;
+      try { file = new File([blob], name, { type: 'image/png' }); } catch (e) {}
+      var isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      if (isIOS && file && navigator.canShare && navigator.canShare({ files: [file] })) {
+        navigator.share({ files: [file] }).catch(function () {});
+        return;
+      }
+      var url = URL.createObjectURL(blob);
+      var standalone = window.navigator.standalone === true;
+      if (isIOS || standalone) {
+        $('saveImg').src = url;
+        $('saveFallback').hidden = false;
+        return;
+      }
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+      toast('Image saved');
+    });
+  }
+  $('saveBtn').addEventListener('click', saveImage);
+  $('saveClose').addEventListener('click', function () { $('saveFallback').hidden = true; });
+
+  // keyboard shortcuts
+  window.addEventListener('keydown', function (e) {
+    var mod = e.ctrlKey || e.metaKey;
+    if (!mod) {
+      if (e.key === 'Escape') { closeMenu(); hideConfirm(); closeSheet(); }
+      return;
+    }
+    var k = e.key.toLowerCase();
+    if (k === 'z' && !e.shiftKey) { e.preventDefault(); undo(); }
+    else if ((k === 'z' && e.shiftKey) || k === 'y') { e.preventDefault(); redo(); }
+  });
+
+  // lifecycle
+  window.addEventListener('resize', resize);
+  window.addEventListener('orientationchange', function () { setTimeout(resize, 150); });
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', resize);
+  window.addEventListener('pagehide', saveNow);
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') saveNow(); });
+
+  load();
+  resize();
+  updateButtons();
+
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(function () {});
+    });
+  }
+
+  // Expose a tiny debug hook for automated checks.
+  window.__wb = {
+    getState: function () { return state; },
+    strokeCount: function () { return current().strokes.length; }
+  };
+})();
+</script>
+</body>
+</html>
